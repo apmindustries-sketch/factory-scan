@@ -2152,6 +2152,10 @@ const Transfer = (() => {
         el('trPOCard').className = 'card card-ready card-err';
         return;
       }
+      const rk = await apiGet({ api: 'transferrack', tag: _bundle.tagCode, uid: data.uid });
+      if (rk.error) { setStatus('trPOStatus', 'err', rk.error); return; }
+      if (el('trPOInput').value.trim() !== uid) return;      // another item was typed meanwhile
+      data.rack = rk.newRackNo;
       _newPO = data;
       setStatus('trPOStatus', 'ok',
         '✓ UID ' + data.uid + ' · ' + data.company + ' · Order ' + data.orderNo + ' · Ø' + data.dia);
@@ -2181,8 +2185,11 @@ const Transfer = (() => {
           '<div class="tr-detail">Order ' + _newPO.orderNo + '</div>' +
           '<div class="tr-detail">' + _newPO.company + '</div>' +
           '<div class="tr-detail">Ø' + _newPO.dia + ' × ' + _newPO.length + ' mm</div>' +
+          '<div class="tr-detail"><b>Rack ' + _newPO.rack + '</b></div>' +
         '</div>' +
       '</div>' +
+      (_newPO.rack !== _bundle.rackNo
+        ? '<div class="status-row" style="display:block;margin:12px 0;color:#F5A800">Rack ' + _bundle.rackNo + ' is already used in order ' + _newPO.orderNo + '. New number: <b>Rack ' + _newPO.rack + '</b></div>' : '') +
       '<button class="btn-confirm" id="trConfirmBtn" onclick="Transfer.confirm()">✓ Confirm Transfer</button>';
     panel.style.display = 'block';
     setTimeout(() => { const b = el('trConfirmBtn'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 80);
@@ -2196,11 +2203,12 @@ const Transfer = (() => {
       const res = await apiPost({
         action:   'transferBundle',
         rowIndex: _bundle.rowIndex,
+        tagCode:  _bundle.tagCode,
         newUid:   _newPO.uid,
       });
       if (res.ok) {
-        toast('✓ Transferred Rack ' + _bundle.rackNo + ' → UID ' + _newPO.uid + ' (' + _newPO.orderNo + ')', 'ok');
-        setTimeout(reset, 2200);
+        toast('✓ Transferred to order ' + res.newOrderNo + ', Rack ' + res.rackNo, 'ok');
+        showDone(res);
       } else {
         toast('Error: ' + (res.error || 'Unknown error'), 'err');
         if (btn) { btn.disabled = false; btn.textContent = '✓ Confirm Transfer'; }
@@ -2208,6 +2216,35 @@ const Transfer = (() => {
     } catch (err) {
       toast('Error: ' + err.message, 'err');
       if (btn) { btn.disabled = false; btn.textContent = '✓ Confirm Transfer'; }
+    }
+  }
+
+  // after a transfer: what the rack is now, and its new label (the old one names the old order and rack)
+  function showDone(res) {
+    reset();
+    const panel = el('trConfirmPanel');
+    panel.innerHTML =
+      '<div class="tr-compare"><div class="tr-side tr-to">' +
+        '<div class="tr-label">TRANSFERRED · TAG ' + res.tagCode + '</div>' +
+        '<div class="tr-uid">Order ' + res.newOrderNo + ' · Rack ' + res.rackNo + '</div>' +
+        (res.rackNo !== res.oldRackNo ? '<div class="tr-detail">Was order ' + res.oldOrderNo + ', rack ' + res.oldRackNo + '. Change the number on the rack.</div>' : '') +
+        '<div class="tr-detail" id="trLabel' + res.tagCode + '"></div>' +
+      '</div></div>';
+    panel.style.display = 'block';
+    makeLabel(res.tagCode);
+  }
+
+  async function makeLabel(tag) {
+    const say = html => { const e = el('trLabel' + tag); if (e) e.innerHTML = html; };
+    say('⏳ Making the new label…');
+    try {
+      const r = await apiPost({ action: 'reprintLabel', tagCode: tag });
+      if (!r.ok) throw new Error(r.error || 'Unknown error');
+      say('✓ New label sent to the barcode printer folder. Replace the old label with it.');
+      toast('✓ New label ready for tag ' + tag, 'ok');
+    } catch (err) {
+      say('The transfer is saved, but the label was not made. <button class="btn-confirm" onclick="Transfer.makeLabel(\'' + tag + '\')">Make label again</button>');
+      toast('Label for tag ' + tag + ' was not made', 'err');
     }
   }
 
@@ -2233,7 +2270,7 @@ const Transfer = (() => {
     resetBundle();
   }
 
-  return { onBundleInput, onPOInput, confirm, reset };
+  return { onBundleInput, onPOInput, confirm, reset, makeLabel };
 
 })();
 
