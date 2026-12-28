@@ -182,6 +182,8 @@ tr.item-row.open td{background:var(--surface2)}
 tr.item-detail td{padding:0;border-bottom:1px solid var(--border2)}
 tr.item-detail:hover td{background:transparent}
 .item-acts{white-space:nowrap}
+.ask-tick{display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:6px 4px 6px 0}
+.ask-cb{width:16px;height:16px;cursor:pointer;margin:0}
 .item-acts .btn+.btn{margin-left:6px}
 .chev{display:inline-block;transition:transform .15s}
 .bags-btn[aria-expanded="true"] .chev{transform:rotate(180deg)}
@@ -322,6 +324,7 @@ code{font-family:monospace;font-size:12px;background:var(--surface2);padding:1px
         <select id="itemCatFilter"><option value="">All Categories</option></select>
         <select id="itemMtypeFilter"><option value="">All Types</option><option value="QUANTITY">Quantity</option><option value="WEIGHT">Weight</option></select>
         <button class="btn btn-primary btn-sm" id="addItemNavBtn">+ Add Item</button>
+        <button class="btn btn-ghost btn-sm" id="askRateBtn" title="Tick items in the list, then ask a supplier for their rate by WhatsApp or email">✉ Ask rate</button>
       </div>
       <div id="itemsQuick" class="quick-bar" style="display:none"><span id="itemsQuickText"></span><button class="link-btn" id="itemsQuickClear">Show all items</button></div>
       <div id="itemsValue" class="items-value" style="display:none"></div>
@@ -886,6 +889,20 @@ function typeBadge(t) {
 // ── ITEMS ─────────────────────────────────────────────────────────
 var _allItems = [];
 
+// Ask rate: the ticked items open in Factory Reports, which has a login and sends the enquiry to the supplier.
+var _askPick = {};
+var ENQUIRY_URL = 'https://script.google.com/a/macros/apmindustries.in/s/AKfycbxGjOpXnsRsPAQSNS987jy6IatDOxc3tU8zVPuWElb9cpb6p4eZM0Z4lTTIfsU5kmET_Q/exec?enquiry=';
+function askCodes() { return Object.keys(_askPick); }
+function askShow() {
+  var n = askCodes().length, b = document.getElementById('askRateBtn');
+  b.textContent = n ? '✉ Ask rate (' + n + ')' : '✉ Ask rate';
+  b.className = 'btn btn-sm ' + (n ? 'btn-primary' : 'btn-ghost');
+}
+function askRate() {
+  if (!askCodes().length) { toast('Tick the items first, then press Ask rate.', 'danger'); return; }
+  window.open(ENQUIRY_URL + askCodes().map(encodeURIComponent).join(','), '_blank', 'noopener');
+}
+
 async function loadItems() {
   var tbody = document.getElementById('itemsTbl');
   tbody.innerHTML = '<tr><td colspan="12" class="empty">Loading…</td></tr>';
@@ -986,7 +1003,7 @@ function renderItems(items) {
     var minLine = low ? '<div class="dim" style="font-size:10.5px;font-weight:400" title="The minimum stock level set on this item">min ' + esc(it.minStock) + '</div>' : '';   // why the figure is coloured
     var open = !!_itemOpen[it.code];
     return '<tr class="item-row' + (open ? ' open' : '') + '" data-code="' + esc(it.code) + '">' +
-      '<td><code>' + it.code.replace(/^[^0-9]*/, '') + '</code></td>' +
+      '<td class="nowrap"><label class="ask-tick" title="Tick to ask a supplier for the rate"><input type="checkbox" class="ask-cb" value="' + esc(it.code) + '"' + (_askPick[it.code] ? ' checked' : '') + '> <code>' + it.code.replace(/^[^0-9]*/, '') + '</code></label></td>' +
       '<td><strong>' + esc(it.name) + '</strong>' + (it.desc ? '<div style="font-size:11.5px;color:var(--txt2)">' + esc(it.desc) + '</div>' : '') + '</td>' +
       '<td class="dim">' + esc(it.category) + '</td>' +
       '<td><span class="badge ' + (it.mtype === 'WEIGHT' ? 'badge-wt' : 'badge-qty') + '">' + it.mtype + '</span></td>' +
@@ -2730,7 +2747,13 @@ itemsTbody.addEventListener('input', function(e) {
   _itemOpen[panel.dataset.code].find = f.value;
   panel.querySelector('.ip-list').innerHTML = ipListHtml(panel.dataset.code);
 });
+document.getElementById('askRateBtn').addEventListener('click', askRate);
 itemsTbody.addEventListener('change', function(e) {
+  if (e.target.classList.contains('ask-cb')) {
+    if (e.target.checked) _askPick[e.target.value] = 1; else delete _askPick[e.target.value];
+    askShow();
+    return;
+  }
   var h = e.target.closest('.ip-hide');
   if (!h) return;
   var panel = h.closest('.ip');
