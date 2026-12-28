@@ -249,6 +249,14 @@ tr.item-detail:hover td{background:transparent}
 .section-gap{margin-top:20px}
 .tag{font-size:11px;background:var(--primary-light);color:var(--primary);padding:1px 6px;border-radius:4px;font-weight:600}
 code{font-family:monospace;font-size:12px;background:var(--surface2);padding:1px 5px;border-radius:3px;border:1px solid var(--border)}
+.ar-sup{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 0;border-bottom:1px solid var(--border2)}
+.ar-sup input[data-f]{flex:1 1 150px;min-width:0;width:auto}
+.ar-sup input[data-f=mail]{flex-basis:190px}
+.ar-sup input[type=checkbox],.ar-by input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--primary)}
+.ar-sup.off input[data-f]{opacity:.5}
+.ar-res{flex-basis:100%;font-size:13px;padding-left:26px}
+.ar-res:empty{display:none}
+.ar-by{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}
 .dim{color:var(--txt2)}
 .nowrap{white-space:nowrap}
 .mono{font-family:monospace;font-variant-numeric:tabular-nums}
@@ -341,27 +349,25 @@ code{font-family:monospace;font-size:12px;background:var(--surface2);padding:1px
       <div class="form-card" style="max-width:820px">
         <div class="tbl-wrap"><table><thead><tr><th>Item, as the party will read it</th><th>Quantity needed (optional)</th><th></th></tr></thead><tbody id="ar_items"></tbody></table></div>
         <div style="margin:10px 0 18px"><button class="btn btn-ghost btn-sm" id="ar_back">← Back to Items (tick more)</button></div>
-        <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
-          <div class="form-group"><label>Party name</label><input id="ar_party" list="ar_partyList" autocomplete="off" placeholder="Supplier name"><datalist id="ar_partyList"></datalist></div>
-          <div class="form-group"><label>WhatsApp number</label><input id="ar_wa" inputmode="tel" autocomplete="off" placeholder="10 digit number"></div>
+        <div class="form-group" style="margin-bottom:18px"><label>Suppliers to ask</label>
+          <div id="ar_sups"></div><datalist id="ar_partyList"></datalist>
+          <div><button class="btn btn-ghost btn-sm" id="ar_addSup">+ Add supplier</button></div>
         </div>
-        <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
-          <div class="form-group"><label>Email</label><input id="ar_mail" type="email" autocomplete="off" placeholder="The party's email address"></div>
-          <div class="form-group"><label>Last line of the message</label><input id="ar_extra" value="Please mention GST, delivery time and payment terms."></div>
+        <div class="form-group" style="margin-bottom:14px"><label>Last line of the message</label><input id="ar_extra" value="Please mention GST, delivery time and payment terms."></div>
+        <div class="form-group" style="margin-bottom:14px"><label>Message (each supplier gets it separately, with only their own name)</label><div id="ar_text" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 14px;font-size:13.5px"></div></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-primary" id="ar_send">Send to all ticked</button>
+          <label class="ar-by"><input type="checkbox" id="ar_byWa" checked> WhatsApp</label>
+          <label class="ar-by"><input type="checkbox" id="ar_byMail" checked> Email</label>
         </div>
-        <div class="form-group" style="margin-bottom:14px"><label>Message</label><div id="ar_text" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 14px;font-size:13.5px"></div></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn btn-primary" id="ar_sendMail">Send email</button>
-          <button class="btn btn-success" id="ar_sendWa">Send WhatsApp</button>
-          <span id="ar_err" style="color:var(--danger);font-size:13px"></span>
-        </div>
-        <div id="ar_sent" style="color:var(--success);font-weight:600;font-size:13.5px;margin-top:10px"></div>
+        <div id="ar_err" style="color:var(--danger);font-size:13.5px;margin-top:10px"></div>
+        <div id="ar_sent" style="color:var(--success);font-weight:600;font-size:13.5px;margin-top:4px"></div>
         <div id="ar_codeBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--surface2)">
           <strong>Approve this device for sending (only once)</strong>
           <p style="font-size:13px;margin:6px 0 10px">1. Press Get code and copy the code. It needs your APM Industries sign-in.<br>2. Paste it here. The enquiry is then sent.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-ghost" id="ar_getCode">Get code</button><input id="ar_code" autocomplete="off" placeholder="Paste the code here" style="flex:1;min-width:180px;width:auto;background:var(--surface)"></div>
         </div>
-        <p class="dim" style="font-size:12px;margin-top:10px">The email goes out at once from the APM Industries account. The WhatsApp goes out from the APM WhatsApp in a minute or two. The party's number and email are remembered on this device.</p>
+        <p class="dim" style="font-size:12px;margin-top:10px">The email goes out at once from the APM Industries account. The WhatsApp goes out from the APM WhatsApp in a minute or two. This device remembers the suppliers and which items you asked them for.</p>
       </div>
     </div>
 
@@ -929,13 +935,14 @@ function askShow() {
   b.className = 'btn btn-sm ' + (n ? 'btn-primary' : 'btn-ghost');
 }
 
-var _askBook = {};                                       // party contacts of this device, {key: {name, wa, mail}}
+var _askBook = {};                                       // suppliers this device knows, {key: {name, wa, mail, items: [item keys asked]}}
+var _askSup = [];                                        // the supplier rows [{name, wa, mail, on, auto, res: {wa|mail: {what, id, state, msg}}}]
 try { _askBook = JSON.parse(localStorage.getItem('apmAskParties') || '{}') || {}; } catch (e) {}
 function partyKey(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
 function askRate() {
   if (!Object.keys(_askPick).length) { toast('Tick the items first, then press Ask rate.', 'danger'); return; }
-  var before = {};
+  var before = {}, same = _askLines.some(function(l) { return _askPick[l.key]; });      // still the same enquiry, or a new one
   _askLines.forEach(function(l) { before[l.key] = l; });               // what was already typed stays when more items are ticked
   _askLines = _allItems.filter(function(it) { return _askPick[askKey(it)]; }).map(function(it) {
     return before[askKey(it)] || { key: askKey(it), text: it.name + (it.desc && it.desc !== it.name ? ' - ' + it.desc : ''), qty: '', uom: it.uom, supplier: String(it.supplier || '').trim() };
@@ -944,10 +951,19 @@ function askRate() {
   _allItems.forEach(function(it) { var n = String(it.supplier || '').trim(); if (n) names[partyKey(n)] = n; });
   Object.keys(_askBook).forEach(function(k) { names[k] = _askBook[k].name; });
   arEl('partyList').innerHTML = Object.keys(names).sort().map(function(k) { return '<option value="' + esc(names[k]) + '">'; }).join('');
-  var sup = _askLines.map(function(l) { return l.supplier; }).filter(function(n, i, a) { return n && a.indexOf(n) === i; });
-  if (!arEl('party').value.trim() && sup.length === 1) { arEl('party').value = sup[0]; askParty(); }
+  // listed at once: the supplier set on each item, and everybody asked for one of these items before
+  var want = {};
+  _askLines.forEach(function(l) { if (partyKey(l.supplier)) want[partyKey(l.supplier)] = l.supplier; });
+  Object.keys(_askBook).forEach(function(k) {
+    if ((_askBook[k].items || []).some(function(i) { return _askPick[i]; })) want[k] = _askBook[k].name;
+  });
+  _askSup = _askSup.filter(function(r) { return same && (r.auto ? want[partyKey(r.name)] : r.name || r.wa || r.mail); });
+  _askSup.forEach(function(r) { delete want[partyKey(r.name)]; });
+  Object.keys(want).sort().forEach(function(k) { _askSup.push(askNewSup(want[k], true)); });
+  if (!_askSup.length) _askSup.push(askNewSup('', false));
   setTab('askRate');
   renderAsk();
+  renderSups();
 }
 
 function renderAsk() {
@@ -959,46 +975,187 @@ function renderAsk() {
   askPreview();
 }
 
-function askParty() {                                    // a party asked before: its contact fills in
-  var c = _askBook[partyKey(arEl('party').value)] || {};
-  arEl('wa').value = c.wa || '';
-  arEl('mail').value = c.mail || '';
+function askNewSup(name, auto) {
+  var c = _askBook[partyKey(name)] || {};
+  return { name: name, wa: c.wa || '', mail: c.mail || '', on: true, auto: auto, res: {} };
+}
+
+function renderSups() {
+  arEl('sups').innerHTML = _askSup.map(function(r, i) {
+    var inp = function(f, ph, extra) { return '<input data-i="' + i + '" data-f="' + f + '" value="' + esc(r[f]) + '" placeholder="' + ph + '" aria-label="' + ph + '" autocomplete="off" ' + extra + '>'; };
+    return '<div class="ar-sup' + (r.on ? '' : ' off') + '"><input type="checkbox" data-on="' + i + '" aria-label="Ask this supplier"' + (r.on ? ' checked' : '') + '>' +
+      inp('name', 'Supplier name', 'list="ar_partyList"') + inp('wa', 'WhatsApp number', 'inputmode="tel"') + inp('mail', 'Email', 'type="email"') +
+      '<button class="btn btn-ghost btn-sm" data-unsup="' + i + '" title="Take off this list, and do not suggest for these items again">Remove</button><div class="ar-res"></div></div>';
+  }).join('') || '<p class="dim" style="font-size:13px;margin:0 0 8px">No suppliers yet. Press Add supplier.</p>';
   askPreview();
 }
 
-function askText() {
-  var party = arEl('party').value.trim(), extra = arEl('extra').value.trim(), d = new Date(), two = function(n) { return ('0' + n).slice(-2); };
+function askTyped(i, f, v, rowEl) {                      // a known name fills in its number and email; another name takes them out again
+  var r = _askSup[i];
+  r[f] = v;
+  if (f === 'name') {
+    r.auto = false;
+    var c = _askBook[partyKey(v)];
+    if (c || r.filled) {
+      r.wa = c ? c.wa || '' : '';
+      r.mail = c ? c.mail || '' : '';
+      rowEl.querySelector('[data-f=wa]').value = r.wa;
+      rowEl.querySelector('[data-f=mail]').value = r.mail;
+    }
+    r.filled = !!c;
+  }
+  askPreview();
+}
+
+function askDropSup(i) {
+  var c = _askBook[partyKey(_askSup.splice(i, 1)[0].name)];
+  if (c && c.items) {
+    c.items = c.items.filter(function(k) { return !_askPick[k]; });
+    askSaveBook();
+  }
+  renderSups();
+}
+function askSaveBook() { try { localStorage.setItem('apmAskParties', JSON.stringify(_askBook)); } catch (e) {} }
+
+function askText(party) {
+  var extra = arEl('extra').value.trim(), d = new Date(), two = function(n) { return ('0' + n).slice(-2); };
   return '*Rate enquiry*\n' + (party ? 'To: ' + party + '\n' : '') + 'Date: ' + two(d.getDate()) + '/' + two(d.getMonth() + 1) + '/' + d.getFullYear() + '\n\nPlease send us your best rate for:\n\n' +
     _askLines.filter(function(l) { return l.text.trim(); }).map(function(l, i) {
       return (i + 1) + '. ' + l.text.trim() + (l.qty.trim() ? ' - ' + l.qty.trim() + ' ' + l.uom : ' (rate per ' + l.uom + ')');
     }).join('\n') + (extra ? '\n\n' + extra : '') + '\n\n— APM Industries';
 }
-function askPreview() { arEl('text').textContent = askText(); arEl('err').textContent = ''; arEl('sent').textContent = ''; }
+function waNumber(v) { return v.replace(/\D/g, '').replace(/^(0|91)(?=\d{10}$)/, ''); }
 
-async function askSend(how) {
-  var party = arEl('party').value.trim(), mail = arEl('mail').value.trim(), typed = arEl('wa').value.trim();
-  var wa = typed.replace(/\D/g, '').replace(/^(0|91)(?=\d{10}$)/, '');
-  var lines = _askLines.filter(function(l) { return l.text.trim(); });
+// every message the page would send now: one for each ticked supplier and each way that is ticked and filled in
+function askJobs() {
+  var jobs = [];
+  _askSup.forEach(function(r) {
+    if (!r.on) return;
+    ['wa', 'mail'].forEach(function(how) {
+      var to = how === 'wa' ? waNumber(r.wa) : r.mail.trim();
+      if (!to || !arEl(how === 'wa' ? 'byWa' : 'byMail').checked) return;
+      var party = r.name.trim(), text = askText(party);
+      if (how === 'mail') text = text.replace(/\*/g, '');
+      jobs.push({ row: r, how: how, party: party, to: to, text: text, what: [party, to, text].join('|') });
+    });
+  });
+  return jobs;
+}
+function askDone(j) { var s = j.row.res[j.how]; return !!s && s.what === j.what && s.state !== 'failed'; }
+
+var _askBusy = false;
+function askPreview() {
+  var on = _askSup.filter(function(r) { return r.on; });
+  arEl('text').textContent = askText(on.length ? on[0].name.trim() : '');
+  arEl('err').textContent = '';
+  arEl('sent').textContent = '';
+  if (!_askBusy) arEl('send').textContent = 'Send to all ticked (' + on.length + ')';
+  askResults();
+}
+
+// under each supplier: what happened to this very message. A changed message starts clean.
+function askResults() {
+  var els = arEl('sups').querySelectorAll('.ar-res'), now = askJobs(), color = { sent: 'var(--success)', failed: 'var(--danger)' };
+  _askSup.forEach(function(r, i) {
+    if (!els[i]) return;
+    els[i].innerHTML = now.filter(function(j) { return j.row === r && r.res[j.how] && r.res[j.how].what === j.what; }).map(function(j) {
+      var s = r.res[j.how];
+      return '<div style="color:' + (color[s.state] || 'var(--txt2)') + '">' + esc(s.msg) + '</div>';
+    }).join('');
+  });
+}
+
+function askProblem() {
+  var lines = _askLines.filter(function(l) { return l.text.trim(); }), on = _askSup.filter(function(r) { return r.on; }), seen = {};
+  if (!lines.length) return 'Tick at least one item.';
   var bad = lines.filter(function(l) { return l.qty.trim() && !(Number(l.qty.replace(/,/g, '')) > 0); })[0];
-  var err = !lines.length ? 'Tick at least one item.' : bad ? 'The quantity of ' + bad.text + ' is not a number.' :
-    how === 'wa' && !typed ? 'Type the party\'s WhatsApp number.' :
-    typed && !/^[6-9]\d{9}$/.test(wa) ? 'The WhatsApp number must have 10 digits.' :
-    how === 'mail' && !mail ? 'Type the party\'s email.' :
-    mail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(mail) ? 'The email address is not right.' : '';
+  if (bad) return 'The quantity of ' + bad.text + ' is not a number.';
+  if (!on.length) return 'Tick at least one supplier.';
+  var byWa = arEl('byWa').checked, byMail = arEl('byMail').checked;
+  if (!byWa && !byMail) return 'Tick WhatsApp, Email or both.';
+  for (var i = 0; i < on.length; i++) {
+    var n = on[i].name.trim(), wa = on[i].wa.trim(), mail = on[i].mail.trim();
+    if (!partyKey(n)) return 'Type the name of every ticked supplier.';
+    if (wa && !/^[6-9]\d{9}$/.test(waNumber(wa))) return 'The WhatsApp number of ' + n + ' must have 10 digits.';
+    if (mail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(mail)) return 'The email address of ' + n + ' is not right.';
+    if (!(byWa && wa) && !(byMail && mail)) return n + ' has no ' + (byWa && byMail ? 'WhatsApp number or email' : byWa ? 'WhatsApp number' : 'email') + '. Fill it in or untick this supplier.';
+    var keys = ['n' + partyKey(n)].concat(wa ? 'w' + waNumber(wa) : [], mail ? 'm' + mail.toLowerCase() : []);
+    for (var k = 0; k < keys.length; k++) {
+      if (seen[keys[k]]) return n + (seen[keys[k]] === n ? ' is in the list twice.' : ' has the same number or email as ' + seen[keys[k]] + '.');
+      seen[keys[k]] = n;
+    }
+  }
+  return '';
+}
+
+async function askSend() {
+  if (_askBusy) return;
+  var err = askProblem();
   arEl('err').textContent = err;
   arEl('sent').textContent = '';
   if (err) return;
-  if (partyKey(party) && (wa || mail)) {
-    _askBook[partyKey(party)] = { name: party, wa: wa, mail: mail };
-    try { localStorage.setItem('apmAskParties', JSON.stringify(_askBook)); } catch (e) {}
+  _askSup.forEach(function(r) {
+    if (!r.on) return;
+    var k = partyKey(r.name), items = (_askBook[k] || {}).items || [];
+    _askLines.forEach(function(l) { if (items.indexOf(l.key) < 0) items.push(l.key); });
+    _askBook[k] = { name: r.name.trim(), wa: waNumber(r.wa), mail: r.mail.trim(), items: items };
+  });
+  askSaveBook();
+  if (!_mailCode) { askCodeBox(true); return; }
+  var jobs = askJobs().filter(function(j) { return !askDone(j); });
+  if (!jobs.length) { arEl('sent').textContent = 'This message has already gone to everyone ticked.'; return; }
+  _askBusy = true;
+  arEl('send').disabled = true;
+  var queued = [], failed = 0, stop = '';
+  for (var i = 0; i < jobs.length && !stop; i++) {
+    var j = jobs[i], old = j.row.res[j.how], label = j.how === 'wa' ? 'WhatsApp' : 'Email';
+    // trying again after a lost answer keeps the id, so it never sends twice; one the bot could not deliver gets a new id
+    var s = j.row.res[j.how] = { what: j.what, state: 'sending', msg: label + ': sending…', id: old && old.what === j.what && !old.fresh ? old.id : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+    arEl('send').textContent = 'Sending ' + (i + 1) + ' of ' + jobs.length + '…';
+    askResults();
+    try {
+      var d = await sendApi({ action: 'sendEnquiry', how: j.how, wake: false, id: s.id, party: j.party, to: j.to, text: j.text });
+      if (d.needCode) stop = 'The code is not right or has expired. Get a new one.';
+      if (!d.ok) throw new Error(stop || d.error || 'not sent');
+      s.state = j.how === 'wa' ? 'queued' : 'sent';
+      s.msg = j.how === 'wa' ? 'WhatsApp: on its way, a minute or two…' : '✓ Email sent to ' + j.to;
+      if (j.how === 'wa') queued.push({ s: s, party: j.party });
+    } catch (e) {
+      failed++;
+      s.state = 'failed';
+      s.msg = label + ' not sent: ' + (e instanceof TypeError || e instanceof SyntaxError ? 'no answer from the server' : e.message);
+    }
+    askResults();
   }
-  await askDeliver(how, party, how === 'wa' ? wa : mail);
+  if (stop) {
+    _mailCode = '';
+    try { localStorage.removeItem('apmMailCode'); } catch (e) {}
+    askCodeBox(true);
+  } else {
+    if (failed < jobs.length) { try { localStorage.setItem('apmMailCode', _mailCode); } catch (e) {} }
+    askCodeBox(false);
+  }
+  if (queued.length) {                                   // the bot starts once, when all are in its queue
+    var w = {};
+    try { w = await sendApi({ action: 'wakeEnquiry' }); } catch (e) {}
+    if (w.woken) askWatch(queued);
+    else queued.forEach(function(q) { q.s.msg = 'WhatsApp: waiting, goes out with the daily 11 am run'; });
+  }
+  _askBusy = false;
+  arEl('send').disabled = false;
+  askPreview();
+  if (stop) arEl('err').textContent = stop;
+  else if (failed) arEl('err').textContent = failed + ' of ' + jobs.length + ' not sent. Press Send again: only those are tried, nobody gets it twice.';
+  else {
+    arEl('sent').textContent = queued.length ? 'Done. Each WhatsApp shows ✓ here once it has gone out.' : '✓ All sent.';
+    toast('Enquiry sent to ' + jobs.map(function(j) { return j.party; }).filter(function(n, i, a) { return a.indexOf(n) === i; }).length + ' supplier(s)', '', 5000);
+  }
 }
 
 // Sent by Factory Reports, which has the mail permission and the WhatsApp bot. It accepts only a device that holds a code from there.
 var MAIL_API = 'https://script.google.com/macros/s/AKfycbxGjOpXnsRsPAQSNS987jy6IatDOxc3tU8zVPuWElb9cpb6p4eZM0Z4lTTIfsU5kmET_Q/exec';
 var MAIL_CODE_URL = MAIL_API.replace('/macros/', '/a/macros/apmindustries.in/') + '?view=mailcode';
-var _mailCode = '', _sendLast = {}, _askHow = 'mail';                 // _sendLast[how] {what, id}
+var _mailCode = '';
 try { _mailCode = localStorage.getItem('apmMailCode') || ''; } catch (e) {}
 
 function askCodeBox(show) { arEl('codeBox').style.display = show ? '' : 'none'; if (show) arEl('codeBox').scrollIntoView({ block: 'nearest' }); }
@@ -1007,54 +1164,26 @@ function sendApi(body) {
   return fetch(MAIL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ k: _mailCode }, body)) }).then(function(r) { return r.json(); });
 }
 
-async function askDeliver(how, party, to) {
-  _askHow = how;                                         // what goes out once a code is pasted
-  if (!_mailCode) { askCodeBox(true); return; }
-  var btn = arEl(how === 'wa' ? 'sendWa' : 'sendMail'), label = btn.textContent;
-  if (arEl('sendMail').disabled) return;
-  var text = how === 'wa' ? askText() : askText().replace(/\*/g, ''), what = [party, to, text].join('|');
-  if (!_sendLast[how] || _sendLast[how].what !== what) _sendLast[how] = { what: what, id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };   // trying again after a lost answer never sends twice
-  var id = _sendLast[how].id;
-  arEl('sendMail').disabled = arEl('sendWa').disabled = true;
-  btn.textContent = 'Sending…';
-  try {
-    var d = await sendApi({ action: 'sendEnquiry', how: how, id: id, party: party, to: to, text: text });
-    if (d.needCode) {
-      _mailCode = '';
-      try { localStorage.removeItem('apmMailCode'); } catch (e) {}
-      askCodeBox(true);
-      throw new Error('The code is not right or has expired. Get a new one.');
-    }
-    if (!d.ok) throw new Error(d.error || 'The message was not sent.');
-    try { localStorage.setItem('apmMailCode', _mailCode); } catch (e) {}
-    askCodeBox(false);
-    if (how === 'wa') {
-      toast('WhatsApp to ' + d.to + ' is on its way', '', 5000);
-      arEl('sent').textContent = d.woken ? 'WhatsApp to ' + d.to + ' is on its way. It takes a minute or two…' : 'WhatsApp to ' + d.to + ' is waiting. It goes out with the daily 11 am run.';
-      if (d.woken) askWatch(id, d.to, party);
-    } else {
-      toast('✓ Email sent to ' + d.to, '', 5000);
-      arEl('sent').textContent = '✓ Email sent to ' + d.to + '. To ask another party, change the party name and email.';
-    }
-  } catch (e) {
-    arEl('err').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No answer from the server. Press the button again; it will not be sent twice.' : e.message;
-  }
-  arEl('sendMail').disabled = arEl('sendWa').disabled = false;
-  btn.textContent = label;
-}
-
-// asks every 20 seconds what the bot did, for up to 4 minutes, and says so even if the page has moved on
-async function askWatch(id, to, party) {
-  for (var i = 0; i < 12; i++) {
+// asks every 20 seconds what the bot did, for up to 5 minutes, and says so even if the page has moved on
+async function askWatch(list) {
+  for (var i = 0; i < 15 && list.length; i++) {
     await new Promise(function(r) { setTimeout(r, 20000); });
-    var s = {};
-    try { s = await sendApi({ action: 'enquiryStatus', id: id }); } catch (e) {}
-    if (!s.status || s.status === 'Queued') continue;
-    var ok = s.status === 'Sent', msg = ok ? '✓ WhatsApp sent to ' + (party || to) : 'WhatsApp to ' + (party || to) + ' was not sent: ' + (s.error2 || s.status);
-    toast(msg, ok ? '' : 'danger', 8000);
-    if (_sendLast.wa && _sendLast.wa.id === id) { arEl(ok ? 'sent' : 'err').textContent = msg; if (!ok) { arEl('sent').textContent = ''; _sendLast.wa = null; } }     // a failed one may be sent again
-    return;
+    var left = [];
+    for (var n = 0; n < list.length; n++) {
+      var q = list[n], a = {};
+      try { a = await sendApi({ action: 'enquiryStatus', id: q.s.id }); } catch (e) {}
+      if (!a.status || a.status === 'Queued') { left.push(q); continue; }
+      var ok = a.status === 'Sent';
+      q.s.state = ok ? 'sent' : 'failed';
+      q.s.fresh = !ok;
+      q.s.msg = ok ? '✓ WhatsApp sent' : 'WhatsApp not sent: ' + (a.error2 || a.status);
+      if (!ok) toast('WhatsApp to ' + q.party + ' was not sent: ' + (a.error2 || a.status), 'danger', 8000);
+      askResults();
+    }
+    list = left;
   }
+  list.forEach(function(q) { q.s.msg = 'WhatsApp: still in the queue, not confirmed yet'; });
+  askResults();
 }
 
 async function loadItems() {
@@ -2903,17 +3032,35 @@ itemsTbody.addEventListener('input', function(e) {
 });
 document.getElementById('askRateBtn').addEventListener('click', askRate);
 arEl('back').addEventListener('click', function() { setTab('items'); });
-arEl('party').addEventListener('input', askParty);
-['wa', 'mail', 'extra'].forEach(function(id) { arEl(id).addEventListener('input', askPreview); });
-arEl('sendWa').addEventListener('click', function() { askSend('wa'); });
-arEl('sendMail').addEventListener('click', function() { askSend('mail'); });
+arEl('extra').addEventListener('input', askPreview);
+['byWa', 'byMail'].forEach(function(id) { arEl(id).addEventListener('change', askPreview); });
+arEl('send').addEventListener('click', askSend);
+arEl('addSup').addEventListener('click', function() {
+  _askSup.push(askNewSup('', false));
+  renderSups();
+  arEl('sups').lastElementChild.querySelector('[data-f=name]').focus();
+});
+arEl('sups').addEventListener('input', function(e) {
+  if (e.target.dataset.f) askTyped(e.target.dataset.i, e.target.dataset.f, e.target.value, e.target.closest('.ar-sup'));
+});
+arEl('sups').addEventListener('change', function(e) {
+  var i = e.target.dataset.on;
+  if (i === undefined) return;
+  _askSup[i].on = e.target.checked;
+  e.target.closest('.ar-sup').classList.toggle('off', !e.target.checked);
+  askPreview();
+});
+arEl('sups').addEventListener('click', function(e) {
+  var b = e.target.closest('[data-unsup]');
+  if (b) askDropSup(b.dataset.unsup);
+});
 arEl('getCode').addEventListener('click', function() { window.open(MAIL_CODE_URL, '_blank', 'noopener'); });
 arEl('code').addEventListener('input', function() {
   var c = this.value.trim();
   if (!/^[\w=-]{20,}\.[\w=-]{20,}$/.test(c)) return;
   _mailCode = c;
   this.value = '';
-  askSend(_askHow);
+  askSend();
 });
 arEl('items').addEventListener('input', function(e) {
   var f = e.target.dataset.f;
