@@ -343,19 +343,25 @@ code{font-family:monospace;font-size:12px;background:var(--surface2);padding:1px
         <div style="margin:10px 0 18px"><button class="btn btn-ghost btn-sm" id="ar_back">← Back to Items (tick more)</button></div>
         <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
           <div class="form-group"><label>Party name</label><input id="ar_party" list="ar_partyList" autocomplete="off" placeholder="Supplier name"><datalist id="ar_partyList"></datalist></div>
-          <div class="form-group"><label>WhatsApp number</label><input id="ar_wa" inputmode="tel" autocomplete="off" placeholder="Blank = choose the contact in WhatsApp"></div>
+          <div class="form-group"><label>WhatsApp number</label><input id="ar_wa" inputmode="tel" autocomplete="off" placeholder="10 digit number"></div>
         </div>
         <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
-          <div class="form-group"><label>Email</label><input id="ar_mail" type="email" autocomplete="off" placeholder="Only if you send by email"></div>
+          <div class="form-group"><label>Email</label><input id="ar_mail" type="email" autocomplete="off" placeholder="The party's email address"></div>
           <div class="form-group"><label>Last line of the message</label><input id="ar_extra" value="Please mention GST, delivery time and payment terms."></div>
         </div>
         <div class="form-group" style="margin-bottom:14px"><label>Message</label><div id="ar_text" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 14px;font-size:13.5px"></div></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn btn-success" id="ar_sendWa">Send on WhatsApp</button>
-          <button class="btn btn-ghost" id="ar_sendMail">Send by email</button>
+          <button class="btn btn-primary" id="ar_sendMail">Send email</button>
+          <button class="btn btn-success" id="ar_sendWa">Send WhatsApp</button>
           <span id="ar_err" style="color:var(--danger);font-size:13px"></span>
         </div>
-        <p class="dim" style="font-size:12px;margin-top:10px">WhatsApp or your email opens with this message ready. Press send there. The party's number and email are remembered on this device.</p>
+        <div id="ar_sent" style="color:var(--success);font-weight:600;font-size:13.5px;margin-top:10px"></div>
+        <div id="ar_codeBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--surface2)">
+          <strong>Approve this device for sending (only once)</strong>
+          <p style="font-size:13px;margin:6px 0 10px">1. Press Get code and copy the code. It needs your APM Industries sign-in.<br>2. Paste it here. The enquiry is then sent.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-ghost" id="ar_getCode">Get code</button><input id="ar_code" autocomplete="off" placeholder="Paste the code here" style="flex:1;min-width:180px;width:auto;background:var(--surface)"></div>
+        </div>
+        <p class="dim" style="font-size:12px;margin-top:10px">The email goes out at once from the APM Industries account. The WhatsApp goes out from the APM WhatsApp in a minute or two. The party's number and email are remembered on this device.</p>
       </div>
     </div>
 
@@ -967,29 +973,88 @@ function askText() {
       return (i + 1) + '. ' + l.text.trim() + (l.qty.trim() ? ' - ' + l.qty.trim() + ' ' + l.uom : ' (rate per ' + l.uom + ')');
     }).join('\n') + (extra ? '\n\n' + extra : '') + '\n\n— APM Industries';
 }
-function askPreview() { arEl('text').textContent = askText(); arEl('err').textContent = ''; }
+function askPreview() { arEl('text').textContent = askText(); arEl('err').textContent = ''; arEl('sent').textContent = ''; }
 
-function askSend(how) {
+async function askSend(how) {
   var party = arEl('party').value.trim(), mail = arEl('mail').value.trim(), typed = arEl('wa').value.trim();
   var wa = typed.replace(/\D/g, '').replace(/^(0|91)(?=\d{10}$)/, '');
   var lines = _askLines.filter(function(l) { return l.text.trim(); });
   var bad = lines.filter(function(l) { return l.qty.trim() && !(Number(l.qty.replace(/,/g, '')) > 0); })[0];
   var err = !lines.length ? 'Tick at least one item.' : bad ? 'The quantity of ' + bad.text + ' is not a number.' :
-    typed && !/^[6-9]\d{9}$/.test(wa) ? 'The WhatsApp number must have 10 digits, or leave it blank.' :
+    how === 'wa' && !typed ? 'Type the party\'s WhatsApp number.' :
+    typed && !/^[6-9]\d{9}$/.test(wa) ? 'The WhatsApp number must have 10 digits.' :
     how === 'mail' && !mail ? 'Type the party\'s email.' :
     mail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(mail) ? 'The email address is not right.' : '';
   arEl('err').textContent = err;
+  arEl('sent').textContent = '';
   if (err) return;
   if (partyKey(party) && (wa || mail)) {
     _askBook[partyKey(party)] = { name: party, wa: wa, mail: mail };
     try { localStorage.setItem('apmAskParties', JSON.stringify(_askBook)); } catch (e) {}
   }
-  var text = askText(), subject = 'Rate enquiry - APM Industries', plain = text.replace(/\*/g, '');
-  var url = how === 'wa' ? 'https://wa.me/' + (wa ? '91' + wa : '') + '?text=' + encodeURIComponent(text)
-    : /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mailto:' + mail + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(plain)
-    : 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(mail) + '&su=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(plain);
-  window.open(url, '_blank', 'noopener');
-  toast(how === 'wa' ? 'WhatsApp is opening. Press send there.' : 'Your email is opening. Press send there.', '', 4000);
+  await askDeliver(how, party, how === 'wa' ? wa : mail);
+}
+
+// Sent by Factory Reports, which has the mail permission and the WhatsApp bot. It accepts only a device that holds a code from there.
+var MAIL_API = 'https://script.google.com/macros/s/AKfycbxGjOpXnsRsPAQSNS987jy6IatDOxc3tU8zVPuWElb9cpb6p4eZM0Z4lTTIfsU5kmET_Q/exec';
+var MAIL_CODE_URL = MAIL_API.replace('/macros/', '/a/macros/apmindustries.in/') + '?view=mailcode';
+var _mailCode = '', _sendLast = {}, _askHow = 'mail';                 // _sendLast[how] {what, id}
+try { _mailCode = localStorage.getItem('apmMailCode') || ''; } catch (e) {}
+
+function askCodeBox(show) { arEl('codeBox').style.display = show ? '' : 'none'; if (show) arEl('codeBox').scrollIntoView({ block: 'nearest' }); }
+
+function sendApi(body) {
+  return fetch(MAIL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ k: _mailCode }, body)) }).then(function(r) { return r.json(); });
+}
+
+async function askDeliver(how, party, to) {
+  _askHow = how;                                         // what goes out once a code is pasted
+  if (!_mailCode) { askCodeBox(true); return; }
+  var btn = arEl(how === 'wa' ? 'sendWa' : 'sendMail'), label = btn.textContent;
+  if (arEl('sendMail').disabled) return;
+  var text = how === 'wa' ? askText() : askText().replace(/\*/g, ''), what = [party, to, text].join('|');
+  if (!_sendLast[how] || _sendLast[how].what !== what) _sendLast[how] = { what: what, id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };   // trying again after a lost answer never sends twice
+  var id = _sendLast[how].id;
+  arEl('sendMail').disabled = arEl('sendWa').disabled = true;
+  btn.textContent = 'Sending…';
+  try {
+    var d = await sendApi({ action: 'sendEnquiry', how: how, id: id, party: party, to: to, text: text });
+    if (d.needCode) {
+      _mailCode = '';
+      try { localStorage.removeItem('apmMailCode'); } catch (e) {}
+      askCodeBox(true);
+      throw new Error('The code is not right or has expired. Get a new one.');
+    }
+    if (!d.ok) throw new Error(d.error || 'The message was not sent.');
+    try { localStorage.setItem('apmMailCode', _mailCode); } catch (e) {}
+    askCodeBox(false);
+    if (how === 'wa') {
+      toast('WhatsApp to ' + d.to + ' is on its way', '', 5000);
+      arEl('sent').textContent = d.woken ? 'WhatsApp to ' + d.to + ' is on its way. It takes a minute or two…' : 'WhatsApp to ' + d.to + ' is waiting. It goes out with the daily 11 am run.';
+      if (d.woken) askWatch(id, d.to, party);
+    } else {
+      toast('✓ Email sent to ' + d.to, '', 5000);
+      arEl('sent').textContent = '✓ Email sent to ' + d.to + '. To ask another party, change the party name and email.';
+    }
+  } catch (e) {
+    arEl('err').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No answer from the server. Press the button again; it will not be sent twice.' : e.message;
+  }
+  arEl('sendMail').disabled = arEl('sendWa').disabled = false;
+  btn.textContent = label;
+}
+
+// asks every 20 seconds what the bot did, for up to 4 minutes, and says so even if the page has moved on
+async function askWatch(id, to, party) {
+  for (var i = 0; i < 12; i++) {
+    await new Promise(function(r) { setTimeout(r, 20000); });
+    var s = {};
+    try { s = await sendApi({ action: 'enquiryStatus', id: id }); } catch (e) {}
+    if (!s.status || s.status === 'Queued') continue;
+    var ok = s.status === 'Sent', msg = ok ? '✓ WhatsApp sent to ' + (party || to) : 'WhatsApp to ' + (party || to) + ' was not sent: ' + (s.error2 || s.status);
+    toast(msg, ok ? '' : 'danger', 8000);
+    if (_sendLast.wa && _sendLast.wa.id === id) { arEl(ok ? 'sent' : 'err').textContent = msg; if (!ok) { arEl('sent').textContent = ''; _sendLast.wa = null; } }     // a failed one may be sent again
+    return;
+  }
 }
 
 async function loadItems() {
@@ -2842,6 +2907,14 @@ arEl('party').addEventListener('input', askParty);
 ['wa', 'mail', 'extra'].forEach(function(id) { arEl(id).addEventListener('input', askPreview); });
 arEl('sendWa').addEventListener('click', function() { askSend('wa'); });
 arEl('sendMail').addEventListener('click', function() { askSend('mail'); });
+arEl('getCode').addEventListener('click', function() { window.open(MAIL_CODE_URL, '_blank', 'noopener'); });
+arEl('code').addEventListener('input', function() {
+  var c = this.value.trim();
+  if (!/^[\w=-]{20,}\.[\w=-]{20,}$/.test(c)) return;
+  _mailCode = c;
+  this.value = '';
+  askSend(_askHow);
+});
 arEl('items').addEventListener('input', function(e) {
   var f = e.target.dataset.f;
   if (f) { _askLines[e.target.dataset.i][f] = e.target.value; askPreview(); }
