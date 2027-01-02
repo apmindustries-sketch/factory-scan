@@ -1104,9 +1104,11 @@ const App = (() => {
       });
       if (result.valid) {
         banner.className = 'validation-banner ok';
-        banner.innerHTML = '<span class="banner-icon">✔</span><div>Validated — Ø' + state.po.dia + ' match confirmed.</div>';
+        banner.innerHTML = '<span class="banner-icon">✔</span><div>' + (result.allow
+          ? 'Allowed by the office: Ø' + state.po.dia + ' from bundle Ø' + state.bundle.dia + ', up to ' + Number(result.allow.pcs) + ' pcs, ' + Number(result.allow.wt) + ' kg each.'
+          : 'Validated — Ø' + state.po.dia + ' match confirmed.') + '</div>';
         state.valid = true;
-        Entry.show(state.po, state.bundle);
+        Entry.show(state.po, state.bundle, result.allow);
       } else {
         banner.className = 'validation-banner err';
         banner.innerHTML = '<span class="banner-icon">✖</span><div>' + result.message + '</div>';
@@ -1174,11 +1176,11 @@ const App = (() => {
 // ═══════════════════════════════════════════════════════════════════
 const Entry = (() => {
 
-  let _po = null, _bundle = null, _configLoaded = false;
+  let _po = null, _bundle = null, _allow = null, _configLoaded = false;
 
-  async function show(po, bundle) {
-    _po = po; _bundle = bundle;
-    const rodWt = parseFloat(po.wtPerRod) || 0;
+  async function show(po, bundle, allow) {
+    _po = po; _bundle = bundle; _allow = allow || null;      // allow: {pcs, wt} when the bundle is of another size
+    const rodWt = _allow ? Number(_allow.wt) : parseFloat(po.wtPerRod) || 0;
 
     document.getElementById('fUid').textContent =
       po.dia + ' x ' + po.length + ' PO NO: ' + po.orderNo;
@@ -1189,8 +1191,9 @@ const Entry = (() => {
     document.getElementById('fQtyPcs').value = '0';
     document.getElementById('btnSave').disabled = false;
 
-    apiGet({ api: 'lastrodwt', uid: po.uid }).then(r => {
-      if (r.wt > 0) {
+    document.getElementById('fRodWt').disabled = !!_allow;
+    if (!_allow) apiGet({ api: 'lastrodwt', uid: po.uid }).then(r => {
+      if (r.wt > 0 && _po === po && !_allow) {
         document.getElementById('fRodWt').value = Number(r.wt).toFixed(3);
         onQtyPcsChange();
       }
@@ -1214,6 +1217,7 @@ const Entry = (() => {
   }
 
   function step(id, delta, dec) {
+    if (_allow && id === 'fRodWt') return;      // the weight of an allowed bundle is fixed
     const inp = document.getElementById(id);
     inp.value = Math.max(0, (parseFloat(inp.value) || 0) + delta).toFixed(dec);
   }
@@ -1282,6 +1286,7 @@ const Entry = (() => {
     const qtyPcs = parseInt(document.getElementById('fQtyPcs').value) || 0;
     const qtyKg  = parseFloat(document.getElementById('fQtyKg').value) || 0;
     if (qtyPcs <= 0 && qtyKg <= 0) { toast('Enter Qty in pcs or Kg.', 'err'); return; }
+    if (_allow && qtyPcs > _allow.pcs) { toast('The office allowed only ' + _allow.pcs + ' pcs from this bundle.', 'err'); return; }
     document.getElementById('btnSave').disabled = true;
     const data = {
       uid:      _po.uid,
